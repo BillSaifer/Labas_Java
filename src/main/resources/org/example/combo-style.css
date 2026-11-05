@@ -1,0 +1,20 @@
+/* Перекрашиваем текст выбранного элемента */
+.combo-box .list-cell {
+    -fx-text-fill: #ffffff !important;
+}
+
+/* Перекрашиваем фон и текст всплывающего списка */
+.combo-box-popup .list-view {
+    -fx-background-color: #0f172a !important;
+}
+
+.combo-box-popup .list-cell {
+    -fx-background-color: #0f172a !important;
+    -fx-text-fill: #ffffff !important;
+}
+
+/* Эффект наведения мыши на элемент списка */
+.combo-box-popup .list-cell:hover {
+    -fx-background-color: #1e293b !important;
+    -fx-text-fill: #00ff99 !important; /* Текст становится неоново-зеленым при наведении */
+}
