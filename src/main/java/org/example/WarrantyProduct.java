@@ -14,10 +14,10 @@ public class WarrantyProduct extends Product implements Editable {
     public int getWarrantyPeriod() { return warrantyPeriod; }
 
     @Override
-    public List<String> validate() {
-        List<String> errors = super.validate();
+    public String validate() {
+        String errors = super.validate();
         if (warrantyPeriod < 0) {
-            errors.add("Warranty period must be greater than 0");
+            return errors + "Warranty period must be >= 0\n";
         }
         return errors;
     }

@@ -3,7 +3,6 @@ package org.example;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
-import java.util.List;
 
 public class EditDialogController {
 
@@ -17,7 +16,7 @@ public class EditDialogController {
     @FXML private Label errorLabel;
 
     private Product targetProduct;
-    private List<Product> mainList;
+    private BTreeStore store;
     private boolean isEditMode;
 
     private double xOffset = 0;
@@ -39,9 +38,9 @@ public class EditDialogController {
         });
     }
 
-    public void setContext(Product product, List<Product> mainList) {
+    public void setContext(Product product, BTreeStore store) {
         this.targetProduct = product;
-        this.mainList = mainList;
+        this.store = store;
         this.isEditMode = (product != null);
 
         if (isEditMode) {
@@ -90,30 +89,31 @@ public class EditDialogController {
                     ((WarrantyProduct) targetProduct).setWarrantyPeriod(Integer.parseInt(warrantyField.getText()));
                 }
 
-                List<String> errors = targetProduct.validate();
+                String errors = targetProduct.validate();
                 if (errors.isEmpty()) {
-                    int idx = mainList.indexOf(targetProduct);
-                    if (idx != -1) mainList.set(idx, targetProduct);
+                    store.removeByKey(targetProduct.getId());
+                    store.add(targetProduct.getId(), targetProduct);
                     closeWindow();
                 } else {
-                    errorLabel.setText(errors.get(0));
+                    errorLabel.setText(errors.split("\n")[0]);
                 }
             } else {
                 int id = Integer.parseInt(idField.getText());
-                for (Product p : mainList) {
-                    if (p.getId() == id) { errorLabel.setText("ID must be unique!"); return; }
+                if (store.findByKey(id) != null) {
+                    errorLabel.setText("ID must be unique!");
+                    return;
                 }
 
                 Product newP = "Warranty Product".equals(typeComboBox.getValue())
                         ? new WarrantyProduct(id, name, cat, price, stock, Integer.parseInt(warrantyField.getText()))
                         : new Product(id, name, cat, price, stock);
 
-                List<String> errors = newP.validate();
+                String errors = newP.validate();
                 if (errors.isEmpty()) {
-                    mainList.add(newP);
+                    store.add(id, newP);
                     closeWindow();
                 } else {
-                    errorLabel.setText(errors.get(0));
+                    errorLabel.setText(errors.split("\n")[0]);
                 }
             }
         } catch (NumberFormatException ex) {

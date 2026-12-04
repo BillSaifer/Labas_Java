@@ -1,15 +1,13 @@
 package org.example;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 
 public final class CsvLoader {
     /** читает файл построчно, разбирает каждую строку и собирает сущности */
-    public List<Product> load(Path file) {
-        List<Product> result = new ArrayList<>();
+    public void load(Path file, BTreeStore store) {
         try (var reader = Files.newBufferedReader(file)) {
             reader.readLine();//строка-заголовок
             String line;
@@ -23,7 +21,7 @@ public final class CsvLoader {
                 try {
                     Product product = parseProduct(parts);
                     if (product != null) {
-                        result.add(product);
+                        store.add(product.getId(), product);
                     }
                 } catch (Exception e) {
                     System.err.println("Warning: Line " + lineNumber + ":" + line + " Reason: " + e.getMessage());
@@ -33,7 +31,6 @@ public final class CsvLoader {
             System.err.println("Critical error reading file: " + e.getMessage());
         }
 
-        return result;
     }
 
     private Product parseProduct(String[] parts) {
@@ -86,10 +83,8 @@ public final class CsvLoader {
         switch (type) {
             case "BASE":
                 return new Product(id, name, category, price, stock);
-
             case "DISCONTINUED":
                 return new DiscontinuedProduct(id, name, category, price, stock);
-
             case "WARRANTY":
                 if (parts.length < 7 || parts[6].trim().isEmpty()) {
                     throw new IllegalArgumentException("Warranty period missing in column 7");

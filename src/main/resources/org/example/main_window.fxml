@@ -2,46 +2,64 @@
 
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.Insets?>
+<?import org.example.BTreeVisualizer?>
 
-<BorderPane xmlns="http://javafx.com" xmlns:fx="http://javafx.com"
-            fx:controller="org.example.MainController" prefWidth="760.0" prefHeight="480.0"
-            style="-fx-background-color: #0b0f19;">
+<BorderPane xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.MainController" styleClass="root" stylesheets="@styles.css">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ: Кнопки управления -->
     <top>
-        <HBox spacing="15.0" style="-fx-background-color: #0f172a; -fx-border-color: #1e293b; -fx-border-width: 0 0 2 0;">
-            <padding>
-                <Insets top="14.0" right="15.0" bottom="14.0" left="15.0"/>
-            </padding>
-            <Button fx:id="addButton" text="➕ Add Product" onAction="#handleClearAndAdd"
-                    style="-fx-background-color: #111827; -fx-text-fill: #10b981; -fx-border-color: #10b981; -fx-border-width: 2; -fx-border-radius: 20; -fx-background-radius: 20; -fx-background-insets: 0; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand; -fx-effect: dropshadow(three-pass-box, rgba(16,185,129,0.3), 8, 0, 0, 0);"/>
-            <Button fx:id="editButton" text="✏ Edit Product" onAction="#handleEditRequested"
-                    style="-fx-background-color: #111827; -fx-text-fill: #a855f7; -fx-border-color: #a855f7; -fx-border-width: 2; -fx-border-radius: 20; -fx-background-radius: 20; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand; -fx-effect: dropshadow(three-pass-box, rgba(168,85,247,0.3), 8, 0, 0, 0);"/>
-            <Button fx:id="refreshButton" text="🔄 Reload Data" onAction="#asyncLoadData"
-                    style="-fx-background-color: #111827; -fx-text-fill: #06b6d4; -fx-border-color: #06b6d4; -fx-border-width: 2; -fx-border-radius: 20; -fx-background-radius: 20; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand; -fx-effect: dropshadow(three-pass-box, rgba(6,182,212,0.3), 8, 0, 0, 0);"/>
-            <Pane HBox.hgrow="ALWAYS" />
-            <Button fx:id="saveButton" text="💾 Save to CSV" onAction="#asyncSaveData"
-                    style="-fx-background-color: #111827; -fx-text-fill: #f43f5e; -fx-border-color: #f43f5e; -fx-border-width: 2; -fx-border-radius: 20; -fx-background-radius: 20; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand; -fx-effect: dropshadow(three-pass-box, rgba(244,63,94,0.3), 8, 0, 0, 0);"/>
-        </HBox>
+        <ToolBar>
+            <Button fx:id="addButton" text="Добавить" onAction="#handleClearAndAdd"/>
+            <Button fx:id="editButton" text="Редактировать" onAction="#handleEditRequested"/>
+            <Button fx:id="refreshButton" text="Загрузить (CSV)" onAction="#asyncLoadData"/>
+            <Button fx:id="saveButton" text="Сохранить (CSV)" onAction="#asyncSaveData"/>
+
+            <Separator orientation="VERTICAL"/>
+
+            <Button fx:id="generateButton" text="Генерация данных" onAction="#handleGenerateData"/>
+            <Button fx:id="rangeScanButton" text="Диапазонный скан" onAction="#handleRangeScan"/>
+            <Button fx:id="statsButton" text="Статистика" onAction="#handleStats"/>
+            <Button fx:id="benchmarkButton" text="Замеры времени" onAction="#handleBenchmark"/>
+        </ToolBar>
     </top>
 
+    <!-- ЦЕНТР: Разделенный экран -->
     <center>
-        <TableView fx:id="tableView" BorderPane.alignment="CENTER"
-                   style="-fx-background-color: #0b0f19; -fx-base: #0b0f19; -fx-control-inner-background: #0b0f19; -fx-table-cell-border-color: #1e293b; -fx-background-insets: 0;">
-            <columns>
-                <TableColumn fx:id="idCol" text="ID" prefWidth="70.0"
-                             style="-fx-alignment: CENTER; -fx-text-fill: #94a3b8;"/>
-                <TableColumn fx:id="nameCol" text="Product Name" prefWidth="200.0"
-                             style="-fx-text-fill: #f1f5f9;"/>
-                <TableColumn fx:id="catCol" text="Category" prefWidth="140.0"
-                             style="-fx-text-fill: #f1f5f9;"/>
-                <TableColumn fx:id="priceCol" text="Price" prefWidth="110.0"
-                             style="-fx-alignment: CENTER-RIGHT; -fx-text-fill: #f1f5f9; -fx-font-weight: bold;"/>
-                <TableColumn fx:id="stockCol" text="Stock Quantity" prefWidth="110.0"
-                             style="-fx-alignment: CENTER; -fx-text-fill: #f1f5f9;"/>
-            </columns>
-            <columnResizePolicy>
-                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
-            </columnResizePolicy>
-        </TableView>
+        <SplitPane dividerPositions="0.5" BorderPane.alignment="CENTER">
+
+            <!-- Левая часть: Таблица -->
+            <AnchorPane minHeight="0.0" minWidth="520.0" prefWidth="550.0">
+                <TableView fx:id="tableView" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+                    <columnResizePolicy>
+                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                    </columnResizePolicy>
+                    <columns>
+                        <TableColumn fx:id="idCol" text="Артикул" prefWidth="70" minWidth="60"/>
+                        <TableColumn fx:id="nameCol" text="Название" prefWidth="150" minWidth="100"/>
+                        <TableColumn fx:id="catCol" text="Категория" prefWidth="110" minWidth="90"/>
+                        <TableColumn fx:id="priceCol" text="Цена" prefWidth="80" minWidth="60"/>
+                        <TableColumn fx:id="stockCol" text="Остаток" prefWidth="90" minWidth="70"/>
+                    </columns>
+                </TableView>
+            </AnchorPane>
+
+            <!-- Правая часть: Визуализатор B-дерева -->
+            <StackPane style="-fx-background-color: #0f172a; -fx-background-radius: 6px; -fx-border-color: #1e293b; -fx-border-width: 2; -fx-border-radius: 6px;">
+                <ScrollPane style="-fx-background-color: transparent; -fx-background: transparent;">
+                    <BTreeVisualizer fx:id="visualizer" width="800" height="600"/>
+                </ScrollPane>
+            </StackPane>
+
+        </SplitPane>
     </center>
+
+    <!-- НИЗ: Прогресс-бар и статус -->
+    <bottom>
+        <HBox alignment="CENTER_RIGHT" spacing="15" style="-fx-padding: 10 20 15 20;">
+            <Button fx:id="cancelButton" text="❌ Отмена" onAction="#handleCancelGeneration"
+                    visible="false" styleClass="button-danger"/>
+            <ProgressBar fx:id="progressBar" prefWidth="300" visible="false"/>
+        </HBox>
+    </bottom>
+
 </BorderPane>

@@ -1,8 +1,6 @@
 package org.example;
 
-import java.util.List;
-
 public interface Editable {
-    /** @return список ошибок; пустой список = данные корректны */
-    List<String> validate();
+    /** @return строку с ошибками (разделитель \n); пустая строка = ошибок нет */
+    String validate();
 }

@@ -1,8 +1,5 @@
 package org.example;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class Product implements Editable{
     protected int id;
     protected String name;
@@ -36,20 +33,12 @@ public class Product implements Editable{
     public int getStock() { return stock; }
 
     @Override
-    public List<String> validate() {
-        List<String> errors = new ArrayList<>();
-        if (price < 0) {
-            errors.add("Price cannot be negative");
-        }
-        if (stock < 0) {
-            errors.add("Stock cannot be negative");
-        }
-        if (name == null || name.trim().isEmpty()) {
-            errors.add("Product name cannot be empty");
-        }
-        if (category == null) {
-            errors.add("Product category must be selected");
-        }
-        return errors;
+    public String validate() {
+        StringBuilder sb = new StringBuilder();
+        if (price < 0) sb.append("Price cannot be negative\n");
+        if (stock < 0) sb.append("Stock cannot be negative\n");
+        if (name == null || name.trim().isEmpty()) sb.append("Product name cannot be empty\n");
+        if (category == null) sb.append("Product category must be selected\n");
+        return sb.toString();
     }
 }

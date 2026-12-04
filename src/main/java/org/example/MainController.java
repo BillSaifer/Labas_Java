@@ -1,8 +1,8 @@
 package org.example;
 
-import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
@@ -11,11 +11,14 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.scene.Node;
+import javafx.scene.control.Separator;
+import javafx.scene.layout.GridPane;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.List;
+
 
 public class MainController {
     private static final String CSV_PATH = "products.csv";
@@ -31,7 +34,16 @@ public class MainController {
     @FXML private Button editButton;
     @FXML private Button refreshButton;
     @FXML private Button saveButton;
+    @FXML private Button generateButton;
+    @FXML private Button rangeScanButton;
+    @FXML private Button statsButton;
+    @FXML private Button benchmarkButton;
+    @FXML private BTreeVisualizer visualizer;
+    @FXML private ProgressBar progressBar;
+    @FXML private Button cancelButton;
+    private Task<Void> generationTask;
 
+    private BTreeStore store = new BTreeStore();
     private final ObservableList<Product> masterList = FXCollections.observableArrayList();
 
     @FXML
@@ -51,7 +63,18 @@ public class MainController {
             editButton.setDisable(newSel == null || newSel instanceof DiscontinuedProduct);
         });
 
+        progressBar.setVisible(false);
         asyncLoadData();
+    }
+
+    private void updateTableFromStore() {
+        masterList.setAll(store.getAllAsArray());
+        if (visualizer != null) {
+            visualizer.setTree(store);
+            visualizer.setWidth(visualizer.getTreeWidth());
+            visualizer.setHeight(visualizer.getTreeHeight());
+            visualizer.draw();
+        }
     }
 
     @FXML
@@ -83,7 +106,7 @@ public class MainController {
             dialogStage.setScene(scene);
 
             EditDialogController controller = loader.getController();
-            controller.setContext(product, masterList);
+            controller.setContext(product, store);
             tableView.refresh();
 
             dialogStage.showAndWait();
@@ -95,32 +118,36 @@ public class MainController {
     @FXML
     private void asyncLoadData() {
         setButtonsState(true);
-        new Thread(() -> {
-            try {
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() {
                 CsvLoader loader = new CsvLoader();
-                List<Product> loaded = loader.load(Paths.get(CSV_PATH));
-                Platform.runLater(() -> {
-                    masterList.clear();
-                    masterList.addAll(loaded);
-                    setButtonsState(false);
-                });
-            } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    setButtonsState(false);
-                    showError("Load Error", ex.getMessage());
-                });
+                store.clear();
+                loader.load(Paths.get(CSV_PATH), store);
+                return null;
             }
-        }).start();
+        };
+        task.setOnSucceeded(e -> {
+            updateTableFromStore();
+            setButtonsState(false);
+        });
+        task.setOnFailed(e -> {
+            setButtonsState(false);
+            showError("Load Error", task.getException().getMessage());
+        });
+        new Thread(task).start();
     }
 
     @FXML
     private void asyncSaveData() {
-        setButtonsState(true);
-        new Thread(() -> {
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
             try (BufferedWriter writer = Files.newBufferedWriter(Paths.get(CSV_PATH))) {
                 writer.write("TYPE;ID;NAME;CATEGORY;PRICE;STOCK;WARRANTY");
                 writer.newLine();
-                for (Product p : masterList) {
+                Product[] products = store.getAllAsArray();
+                for (Product p : products) {
                     String type = "BASE";
                     int warranty = 0;
                     if (p instanceof WarrantyProduct) {
@@ -129,25 +156,204 @@ public class MainController {
                     } else if (p instanceof DiscontinuedProduct) {
                         type = "DISCONTINUED";
                     }
-                    String line = String.format(java.util.Locale.US, "%s;%d;%s;%s;%.1f;%d;%d",
-                            type, p.getId(), p.getName(), p.getCategory().name(), p.getPrice(), p.getStock(), warranty);
+                    String priceStr = String.valueOf(p.getPrice()).replace(',', '.');
+                    String line = String.format("%s;%d;%s;%s;%s;%d;%d",
+                            type, p.getId(), p.getName(), p.getCategory().name(), priceStr, p.getStock(), warranty);
                     writer.write(line);
                     writer.newLine();
                 }
-                Platform.runLater(() -> setButtonsState(false));
-            } catch (IOException ex) {
-                Platform.runLater(() -> {
-                    setButtonsState(false);
-                    showError("Save Error", ex.getMessage());
-                });
             }
-        }).start();
+                return null;
+            }
+        };
+        task.setOnSucceeded(e -> setButtonsState(false));
+        task.setOnFailed(e -> {
+            setButtonsState(false);
+            showError("Save Error", task.getException().getMessage());
+        });
+        new Thread(task).start();
+    }
+
+    @FXML
+    private void handleGenerateData() {
+        TextInputDialog dialog = new TextInputDialog("10");
+        dialog.setHeaderText("Введите количество элементов:");
+        int count = Integer.parseInt(dialog.showAndWait().orElse("0"));
+        if (count <= 0) return;
+        progressBar.setVisible(true);
+        progressBar.setProgress(0);
+        cancelButton.setVisible(true);
+        setButtonsState(true);
+        generationTask = new Task<>() {
+            @Override
+            protected Void call() {
+                for (int i = 0; i < count; i++) {
+                    if (isCancelled()) break;
+                    int id = (int) (Math.random() * 1000000);
+                    if (store.findByKey(id) == null) {
+                        store.add(id, new Product(id, "Gen_" + id, Category.ELECTRONICS, 100.0, 10));
+                    }
+
+                    if (i % 1000 == 0) updateProgress(i, count);
+                }
+                return null;
+            }
+        };
+        generationTask.progressProperty().addListener((obs, o, n) -> progressBar.setProgress(n.doubleValue()));
+        generationTask.setOnSucceeded(e -> {
+            resetGenerationUI();
+            updateTableFromStore();
+        });
+        generationTask.setOnCancelled(e -> {
+            resetGenerationUI();
+            updateTableFromStore();
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Отмена");
+            alert.setHeaderText(null);
+            alert.setContentText("Генерация была успешно отменена.\nСгенерировано элементов: " + store.size());
+            alert.showAndWait();
+        });
+        generationTask.setOnFailed(e -> {
+            resetGenerationUI();
+            showError("Ошибка", generationTask.getException().getMessage());
+        });
+        new Thread(generationTask).start();
+    }
+
+    @FXML
+    private void handleCancelGeneration() {
+        if (generationTask != null && generationTask.isRunning()) {
+            generationTask.cancel();
+        }
+    }
+
+    private void resetGenerationUI() {
+        progressBar.setVisible(false);
+        cancelButton.setVisible(false);
+        setButtonsState(false);
+    }
+
+    @FXML
+    private void handleRangeScan() {
+        TextInputDialog startDialog = new TextInputDialog("0");
+        startDialog.setHeaderText("Начальный артикул:");
+        int start = Integer.parseInt(startDialog.showAndWait().orElse("0"));
+
+        TextInputDialog endDialog = new TextInputDialog("999999");
+        endDialog.setHeaderText("Конечный артикул:");
+        int end = Integer.parseInt(endDialog.showAndWait().orElse("999999"));
+
+        Product[] result = store.rangeScan(start, end);
+        StringBuilder sb = new StringBuilder("Найдено: " + result.length + " элементов\n");
+        for (int i = 0; i < Math.min(result.length, 10); i++) {
+            sb.append(result[i].getId()).append(": ").append(result[i].getName()).append("\n");
+        }
+        if (result.length > 10) sb.append("...");
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Результат скана");
+        alert.setContentText(sb.toString());
+        alert.showAndWait();
+    }
+
+    @FXML
+    private void handleStats() {
+        NodeFillStats stats = store.getFillStats();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Статистика B-дерева");
+        alert.setHeaderText(null);
+        alert.initOwner(tableView.getScene().getWindow());
+        var cssUrl = getClass().getResource("/org/example/styles.css");
+        if (cssUrl != null) {
+            alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+        }
+        alert.getDialogPane().getStyleClass().add("root");
+        alert.getDialogPane().setStyle("-fx-background-color: #0b0f19;");
+        GridPane grid = new GridPane();
+        grid.setHgap(15);
+        grid.setVgap(10);
+        grid.setPadding(new javafx.geometry.Insets(20));
+        Label title = new Label("📊 Анализ заполненности");
+        title.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #a855f7;");
+        grid.add(title, 0, 0, 2, 1);
+        grid.add(new Label("Всего узлов:"), 0, 1);
+        Label nodesLbl = new Label(String.valueOf(stats.totalNodes()));
+        nodesLbl.setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
+        grid.add(nodesLbl, 1, 1);
+        grid.add(new Label("Всего ключей:"), 0, 2);
+        Label keysLbl = new Label(stats.totalKeys() + " / " + stats.maxCapacity());
+        keysLbl.setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
+        grid.add(keysLbl, 1, 2);
+        grid.add(new Label("Заполненность:"), 0, 3);
+        ProgressBar fillBar = new ProgressBar(stats.fillPercent() / 100.0);
+        fillBar.setPrefWidth(200);
+        fillBar.setStyle("-fx-accent: #00ff99;");
+        grid.add(fillBar, 1, 3);
+        Label percentLbl = new Label(String.format("%.1f%%", stats.fillPercent()));
+        percentLbl.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px;");
+        grid.add(percentLbl, 2, 3);
+        Separator sep = new Separator();
+        sep.setStyle("-fx-background-color: #3e3e42;");
+        grid.add(sep, 0, 4, 3, 1);
+        Label distTitle = new Label("Распределение ключей в узлах:");
+        distTitle.setStyle("-fx-font-weight: bold; -fx-text-fill: #cccccc;");
+        grid.add(distTitle, 0, 5, 3, 1);
+        grid.add(new Label("• Узлы с 1 ключом (33%):"), 0, 6);
+        grid.add(new Label(String.valueOf(stats.nodesWith1Key())), 1, 6);
+        grid.add(new Label("• Узлы с 2 ключами (67%):"), 0, 7);
+        grid.add(new Label(String.valueOf(stats.nodesWith2Keys())), 1, 7);
+        grid.add(new Label("• Узлы с 3 ключами (100%):"), 0, 8);
+        grid.add(new Label(String.valueOf(stats.nodesWith3Keys())), 1, 8);
+        for (Node n : grid.getChildren()) {
+            if (n instanceof Label && !n.getStyle().contains("font-size")) {
+                n.setStyle("-fx-text-fill: #d4d4d4;");
+            }
+        }
+        alert.getDialogPane().setContent(grid);
+        Button okButton = (Button) alert.getDialogPane().lookupButton(ButtonType.OK);
+        if (okButton != null) {
+            okButton.setStyle("-fx-background-color: #0e639c; -fx-text-fill: white; -fx-font-weight: bold;");
+        }
+        alert.showAndWait();
+    }
+
+    @FXML
+    private void handleBenchmark() {
+        StringBuilder sb = new StringBuilder();
+        int N = 10000;
+
+        BTreeStore benchStore = new BTreeStore();
+        long start = System.nanoTime();
+        for (int i = 0; i < N; i++) {
+            benchStore.add(i, new Product(i, "p", Category.ELECTRONICS, 1, 1));
+        }
+        long end = System.nanoTime();
+        sb.append("Вставка ").append(N).append(": ").append((end - start) / 1_000_000.0).append(" ms\n");
+
+        start = System.nanoTime();
+        for (int i = 0; i < N; i++) benchStore.findByKey(i);
+        end = System.nanoTime();
+        sb.append("Поиск ").append(N).append(": ").append((end - start) / 1_000_000.0).append(" ms\n");
+
+        start = System.nanoTime();
+        for (int i = 0; i < N; i++) benchStore.removeByKey(i);
+        end = System.nanoTime();
+        sb.append("Удаление ").append(N).append(": ").append((end - start) / 1_000_000.0).append(" ms\n");
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Замеры");
+        alert.setContentText(sb.toString());
+        alert.showAndWait();
     }
 
     private void setButtonsState(boolean disabled) {
         refreshButton.setDisable(disabled);
         saveButton.setDisable(disabled);
         addButton.setDisable(disabled);
+        generateButton.setDisable(disabled);
+        rangeScanButton.setDisable(disabled);
+        statsButton.setDisable(disabled);
+        benchmarkButton.setDisable(disabled);
     }
 
     private void showError(String title, String message) {

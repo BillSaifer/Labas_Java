@@ -8,8 +8,8 @@ import javafx.stage.Stage;
 
 public class MainApp extends Application {
 
-    private static final int WINDOW_WIDTH = 700;
-    private static final int WINDOW_HEIGHT = 450;
+    private static final int WINDOW_WIDTH = 1000;
+    private static final int WINDOW_HEIGHT = 650;
     private static final String WINDOW_TITLE = "Shop Catalog Management";
     private static final String FXML_PATH = "/org/example/main_window.fxml";
 
