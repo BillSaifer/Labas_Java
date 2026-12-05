@@ -14,7 +14,8 @@ public class EditDialogController {
     @FXML private TextField stockField;
     @FXML private TextField warrantyField;
     @FXML private Label errorLabel;
-
+    @FXML private TextField ratingField;
+    @FXML private TextField noteField;
     private Product targetProduct;
     private BTreeStore store;
     private boolean isEditMode;
@@ -60,6 +61,8 @@ public class EditDialogController {
                 warrantyField.setText("N/A");
             }
         }
+        ratingField.setText(targetProduct.getRating() != null ? String.valueOf(targetProduct.getRating()) : "");
+        noteField.setText(targetProduct.getNote() != null ? targetProduct.getNote() : "");
         //Логика перемещения окна
         idField.getScene().getRoot().setOnMousePressed(event -> {
             xOffset = event.getSceneX();
@@ -79,12 +82,16 @@ public class EditDialogController {
             Category cat = categoryComboBox.getValue();
             double price = Double.parseDouble(priceField.getText());
             int stock = Integer.parseInt(stockField.getText());
+            Integer rating = ratingField.getText().trim().isEmpty() ? null : Integer.parseInt(ratingField.getText());
+            String note = noteField.getText().trim().isEmpty() ? null : noteField.getText();
 
             if (isEditMode) {
                 targetProduct.setName(name);
                 targetProduct.setCategory(cat);
                 targetProduct.setPrice(price);
                 targetProduct.setStock(stock);
+                targetProduct.setRating(rating);
+                targetProduct.setNote(note);
                 if (targetProduct instanceof WarrantyProduct) {
                     ((WarrantyProduct) targetProduct).setWarrantyPeriod(Integer.parseInt(warrantyField.getText()));
                 }
@@ -97,6 +104,7 @@ public class EditDialogController {
                 } else {
                     errorLabel.setText(errors.split("\n")[0]);
                 }
+
             } else {
                 int id = Integer.parseInt(idField.getText());
                 if (store.findByKey(id) != null) {
@@ -107,7 +115,10 @@ public class EditDialogController {
                 Product newP = "Warranty Product".equals(typeComboBox.getValue())
                         ? new WarrantyProduct(id, name, cat, price, stock, Integer.parseInt(warrantyField.getText()))
                         : new Product(id, name, cat, price, stock);
-
+                String ratingText = ratingField.getText().trim();
+                String noteText = noteField.getText().trim();
+                newP.setRating(ratingText.isEmpty() ? null : Integer.parseInt(ratingText));
+                newP.setNote(noteText.isEmpty() ? null : noteText);
                 String errors = newP.validate();
                 if (errors.isEmpty()) {
                     store.add(id, newP);

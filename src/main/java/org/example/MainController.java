@@ -30,7 +30,8 @@ public class MainController {
     @FXML private TableColumn<Product, Category> catCol;
     @FXML private TableColumn<Product, Double> priceCol;
     @FXML private TableColumn<Product, Integer> stockCol;
-
+    @FXML private TableColumn<Product, Integer> ratingCol;
+    @FXML private TableColumn<Product, String> noteCol;
     @FXML private Button addButton;
     @FXML private Button editButton;
     @FXML private Button refreshButton;
@@ -60,7 +61,8 @@ public class MainController {
         catCol.setCellValueFactory(new PropertyValueFactory<>("category"));
         priceCol.setCellValueFactory(new PropertyValueFactory<>("price"));
         stockCol.setCellValueFactory(new PropertyValueFactory<>("stock"));
-
+        ratingCol.setCellValueFactory(new PropertyValueFactory<>("rating"));
+        noteCol.setCellValueFactory(new PropertyValueFactory<>("note"));
         editButton.setDisable(true);
 
         tableView.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, newSel) -> {
@@ -344,7 +346,7 @@ public class MainController {
             try {
                 for (int i = 0; i < RUNS; i++) {
                     long startSave = System.nanoTime();
-                    serializer.save(testData, tempFile);
+                    serializer.save(testData, tempFile, MigrationService.CURRENT_VERSION);
                     totalSaveTime += (System.nanoTime() - startSave);
                     long startLoad = System.nanoTime();
                     serializer.load(tempFile);
@@ -412,6 +414,29 @@ public class MainController {
 
     @FXML
     private void handleExport() {
+        ChoiceDialog<String> versionDialog = new ChoiceDialog<>("Текущая (v3)",
+                "v1 (без рейтинга/заметок)",
+                "v2 (с рейтингом)",
+                "Текущая (v3)");
+        versionDialog.setTitle("Сохранение");
+        versionDialog.setHeaderText("Выберите версию формата для сохранения:");
+
+        var cssUrl = getClass().getResource("/org/example/styles.css");
+        if (cssUrl != null) versionDialog.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+        String choice = versionDialog.showAndWait().orElse(null);
+        if (choice == null) return;
+        int targetVersion = choice.contains("v1") ? 1 : (choice.contains("v2") ? 2 : 3);
+        if (targetVersion < 3) {
+            Alert warn = new Alert(Alert.AlertType.WARNING);
+            warn.setTitle("Внимание");
+            warn.setHeaderText("Сохранение в старую версию!");
+            warn.setContentText("Поля 'Рейтинг' и 'Заметка' будут потеряны безвозвратно. Продолжить?");
+            if (cssUrl != null) warn.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+            if (warn.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+                return;
+            }
+        }
+
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Сохранить данные");
         fileChooser.getExtensionFilters().addAll(
@@ -427,8 +452,8 @@ public class MainController {
 
         try {
             Product[] data = store.getAllAsArray();
-            serializer.save(data, file);
-            showInfo("Успех", "Данные сохранены в формате " + serializer.getFormatName());
+            serializer.save(data, file, targetVersion);
+            showInfo("Успех", "Данные сохранены в формате версии " + targetVersion);
         } catch (IOException e) {
             showError("Ошибка доступа", "Не удалось записать файл. Проверьте права доступа.\n" + e.getMessage());
         } catch (Exception e) {
@@ -453,13 +478,23 @@ public class MainController {
                 ? new JsonSerializer() : new BinarySerializer();
 
         try {
+            int fileVersion = serializer.getFileVersion(file);
+            if (fileVersion < MigrationService.CURRENT_VERSION) {
+                Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+                alert.setTitle("Миграция данных");
+                alert.setHeaderText("Обнаружен файл версии " + fileVersion);
+                alert.setContentText("Выполнить миграцию до версии " + MigrationService.CURRENT_VERSION + "?");
+                var cssUrl = getClass().getResource("/org/example/styles.css");
+                if (cssUrl != null) alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+                if (alert.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+            }
             Product[] loadedData = serializer.load(file);
             store.clear();
             for (Product p : loadedData) {
                 store.add(p.getId(), p);
             }
             updateTableFromStore();
-            showInfo("Успех", "Загружено элементов: " + loadedData.length);
+            showInfo("Успех", "Загружено элементов: " + loadedData.length+ " (Версия файла: " + fileVersion + ")");
         } catch (FileNotFoundException e) {
             showError("Файл не найден", "Указанный файл был удален или перемещен.");
         } catch (InvalidClassException e) {

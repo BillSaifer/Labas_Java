@@ -8,7 +8,6 @@ import java.io.Serializable;
 public class ProductDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
-
     //Поля открыты для Jackson
     public String type;
     public int id;
@@ -17,6 +16,8 @@ public class ProductDTO implements Serializable {
     public double price;
     public int stock;
     public Integer warrantyPeriod;//null = не гарантийный товар
+    public Integer rating;
+    public String note;
 
     public ProductDTO() {}//Jackson требует пустой... Чтобы потом рефлексировать...
 
@@ -28,6 +29,8 @@ public class ProductDTO implements Serializable {
         dto.category = p.getCategory();
         dto.price = p.getPrice();
         dto.stock = p.getStock();
+        dto.rating = p.getRating();
+        dto.note = p.getNote();
         if (p instanceof WarrantyProduct) {
             dto.type = "warranty";
             dto.warrantyPeriod = ((WarrantyProduct) p).getWarrantyPeriod();

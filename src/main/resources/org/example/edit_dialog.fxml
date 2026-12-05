@@ -46,6 +46,15 @@
         <TextField fx:id="warrantyField"
                    style="-fx-background-color: #0f172a; -fx-text-fill: #d8b4fe; -fx-font-weight: bold; -fx-border-color: #334155; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6;"
                    GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+        <Label text="Rating (0-5):" style="-fx-text-fill: #94a3b8; -fx-font-weight: bold;" GridPane.rowIndex="7" GridPane.columnIndex="0"/>
+        <TextField fx:id="ratingField"
+                   style="-fx-background-color: #0f172a; -fx-text-fill: #00ff99; -fx-font-weight: bold; -fx-border-color: #334155; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6;"
+                   GridPane.rowIndex="7" GridPane.columnIndex="1"/>
+
+        <Label text="Note:" style="-fx-text-fill: #94a3b8; -fx-font-weight: bold;" GridPane.rowIndex="8" GridPane.columnIndex="0"/>
+        <TextField fx:id="noteField"
+                   style="-fx-background-color: #0f172a; -fx-text-fill: #d8b4fe; -fx-font-weight: bold; -fx-border-color: #334155; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6;"
+                   GridPane.rowIndex="8" GridPane.columnIndex="1"/>
     </GridPane>
     <Label fx:id="errorLabel" style="-fx-text-fill: #f43f5e; -fx-font-weight: bold; -fx-effect: dropshadow(three-pass-box, rgba(244,63,94,0.2), 5, 0, 0, 0);" wrapText="true" prefHeight="45.0"/>
     <HBox spacing="15.0" alignment="CENTER_RIGHT">

@@ -6,12 +6,18 @@ public class Product implements Editable{
     protected Category category;
     protected double price;
     protected int stock;
+
+    protected Integer rating = null;
+    protected String note = null;
     /**Основная сущность Товар
      артикул (число)    int
      название           string
      категория          enum
      цена               double
      остаток            int
+
+     рейтинг            Integer upd 2
+     заметка            String  upd 3
      */
     public Product(int id, String name, Category category, double price, int stock) {
         this.id = id;
@@ -32,6 +38,11 @@ public class Product implements Editable{
     public double getPrice() { return price; }
     public int getStock() { return stock; }
 
+    public Integer getRating() { return rating; }
+    public void setRating(Integer rating) { this.rating = rating; }
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
+
     @Override
     public String validate() {
         StringBuilder sb = new StringBuilder();
@@ -39,6 +50,9 @@ public class Product implements Editable{
         if (stock < 0) sb.append("Stock cannot be negative\n");
         if (name == null || name.trim().isEmpty()) sb.append("Product name cannot be empty\n");
         if (category == null) sb.append("Product category must be selected\n");
+        if (rating != null && (rating < 0 || rating > 5)) {
+            sb.append("Rating must be between 0 and 5\n");
+        }
         return sb.toString();
     }
 }

@@ -41,6 +41,8 @@
                         <TableColumn fx:id="catCol" text="Категория" prefWidth="110" minWidth="90"/>
                         <TableColumn fx:id="priceCol" text="Цена" prefWidth="80" minWidth="60"/>
                         <TableColumn fx:id="stockCol" text="Остаток" prefWidth="90" minWidth="70"/>
+                        <TableColumn fx:id="ratingCol" text="Рейтинг" prefWidth="60" minWidth="50"/>
+                        <TableColumn fx:id="noteCol" text="Заметка" prefWidth="120" minWidth="100"/>
                     </columns>
                 </TableView>
             </AnchorPane>

@@ -10,21 +10,41 @@ public class JsonSerializer implements DataSerializer {
     public String getFormatName() { return "JSON (.json)"; }
 
     @Override
-    public void save(Product[] data, File file) throws IOException {
+    public void save(Product[] data, File file, int targetVersion) throws IOException {
         ProductDTO[] dto = new ProductDTO[data.length];
         for (int i = 0; i < data.length; i++) {
             dto[i] = ProductDTO.fromProduct(data[i]);
         }
-        mapper.writerWithDefaultPrettyPrinter().writeValue(file, dto);
+        CatalogDTO catalog = new CatalogDTO(MigrationService.CURRENT_VERSION, dto);
+        if (targetVersion < MigrationService.CURRENT_VERSION) {
+            catalog = MigrationService.downgrade(catalog, targetVersion);
+        }
+
+        mapper.writerWithDefaultPrettyPrinter().writeValue(file, catalog);
     }
 
     @Override
     public Product[] load(File file) throws IOException {
-        ProductDTO[] dto = mapper.readValue(file, ProductDTO[].class);
-        Product[] products = new Product[dto.length];
-        for (int i = 0; i < dto.length; i++) {
-            products[i] = dto[i].toProduct();
+        com.fasterxml.jackson.databind.JsonNode rootNode = mapper.readTree(file);
+        CatalogDTO catalog;
+        if (rootNode.isArray()) {
+            ProductDTO[] dto = mapper.treeToValue(rootNode, ProductDTO[].class);
+            catalog = new CatalogDTO(1, dto);
+        } else {
+            catalog = mapper.treeToValue(rootNode, CatalogDTO.class);
+        }
+
+        Product[] products = new Product[catalog.products.length];
+        for (int i = 0; i < catalog.products.length; i++) {
+            products[i] = catalog.products[i].toProduct();
         }
         return products;
+    }
+
+    @Override
+    public int getFileVersion(File file) throws IOException {
+        // Читаем файл и возвращаем версию из заголовка (для GUI-диалога)
+        CatalogDTO catalog = mapper.readValue(file, CatalogDTO.class);
+        return catalog.schemaVersion;
     }
 }
