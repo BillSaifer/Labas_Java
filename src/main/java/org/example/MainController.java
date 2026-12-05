@@ -1,4 +1,5 @@
 package org.example;
+import org.example.serialization.*;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -11,11 +12,11 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.stage.FileChooser;
 import javafx.scene.Node;
 import javafx.scene.control.Separator;
 import javafx.scene.layout.GridPane;
-import java.io.BufferedWriter;
-import java.io.IOException;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -34,9 +35,12 @@ public class MainController {
     @FXML private Button editButton;
     @FXML private Button refreshButton;
     @FXML private Button saveButton;
+    @FXML private Button importButton;
+    @FXML private Button exportButton;
     @FXML private Button generateButton;
     @FXML private Button rangeScanButton;
     @FXML private Button statsButton;
+    @FXML private Button comparisonButton;
     @FXML private Button benchmarkButton;
     @FXML private BTreeVisualizer visualizer;
     @FXML private ProgressBar progressBar;
@@ -110,6 +114,7 @@ public class MainController {
             tableView.refresh();
 
             dialogStage.showAndWait();
+            updateTableFromStore();
         } catch (IOException e) {
             showError("System Error", "Failed to open layout: " + e.getMessage());
         }
@@ -316,6 +321,65 @@ public class MainController {
         }
         alert.showAndWait();
     }
+    @FXML
+    private void handleFormatComparison() {
+        int N = 10000;//элементов для теста
+        int RUNS = 5; //прогонов для усреднения
+        Product[] testData = new Product[N];
+        for (int i = 0; i < N; i++) {
+            testData[i] = new Product(i, "Test_Product_" + i, Category.ELECTRONICS, 99.99, 10);
+        }
+        DataSerializer[] serializers = {
+                new BinarySerializer(),
+                new JsonSerializer()
+        };
+        StringBuilder report = new StringBuilder();
+        report.append(String.format("%-15s | %-12s | %-12s | %-12s\n", "Формат", "Размер", "Ср. сохра.", "Ср. загрузка"));
+        report.append("-".repeat(60)).append("\n");
+        for (DataSerializer serializer : serializers) {
+            String ext = serializer.getFormatName().contains("JSON") ? ".json" : ".bin";
+            File tempFile = new File("build/benchmark_temp" + ext);
+            long totalSaveTime = 0;
+            long totalLoadTime = 0;
+            try {
+                for (int i = 0; i < RUNS; i++) {
+                    long startSave = System.nanoTime();
+                    serializer.save(testData, tempFile);
+                    totalSaveTime += (System.nanoTime() - startSave);
+                    long startLoad = System.nanoTime();
+                    serializer.load(tempFile);
+                    totalLoadTime += (System.nanoTime() - startLoad);
+                }
+                long fileSizeKb = Files.size(tempFile.toPath()) / 1024;
+                double avgSaveMs = (totalSaveTime / (double) RUNS) / 1_000_000.0;
+                double avgLoadMs = (totalLoadTime / (double) RUNS) / 1_000_000.0;
+                report.append(String.format("%-15s | %-9d КБ | %-9.1f мс | %-9.1f мс\n",
+                        serializer.getFormatName(), fileSizeKb, avgSaveMs, avgLoadMs));
+            } catch (Exception e) {
+                report.append(serializer.getFormatName()).append(" | Ошибка: ").append(e.getMessage()).append("\n");
+            } finally {
+                if (tempFile.exists()) {
+                    tempFile.delete();
+                }
+            }
+        }
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Сравнение форматов");
+        alert.setHeaderText("Результаты тестирования (" + N + " элементов, " + RUNS + " прогонов)");
+        alert.initOwner(tableView.getScene().getWindow());
+        var cssUrl = getClass().getResource("/org/example/styles.css");
+        if (cssUrl != null) {
+            alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+            alert.getDialogPane().getStyleClass().add("root");
+        }
+        alert.getDialogPane().setStyle("-fx-background-color: #0b0f19;");
+        TextArea textArea = new TextArea(report.toString());
+        textArea.setEditable(false);
+        textArea.setFont(javafx.scene.text.Font.font("Consolas", 14));
+        textArea.setStyle("-fx-control-inner-background: #0f172a; -fx-text-fill: #00ff99;");
+        alert.getDialogPane().setContent(textArea);
+        alert.showAndWait();
+    }
 
     @FXML
     private void handleBenchmark() {
@@ -346,10 +410,73 @@ public class MainController {
         alert.showAndWait();
     }
 
+    @FXML
+    private void handleExport() {
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Сохранить данные");
+        fileChooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Binary Files (*.bin)", "*.bin"),
+                new FileChooser.ExtensionFilter("JSON Files (*.json)", "*.json")
+        );
+
+        File file = fileChooser.showSaveDialog(tableView.getScene().getWindow());
+        if (file == null) return;
+
+        DataSerializer serializer = file.getName().endsWith(".json")
+                ? new JsonSerializer() : new BinarySerializer();
+
+        try {
+            Product[] data = store.getAllAsArray();
+            serializer.save(data, file);
+            showInfo("Успех", "Данные сохранены в формате " + serializer.getFormatName());
+        } catch (IOException e) {
+            showError("Ошибка доступа", "Не удалось записать файл. Проверьте права доступа.\n" + e.getMessage());
+        } catch (Exception e) {
+            showError("Ошибка сохранения", e.getMessage());
+        }
+    }
+
+    @FXML
+    private void handleImport() {
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Загрузить данные");
+        fileChooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Все поддерживаемые", "*.bin", "*.json"),
+                new FileChooser.ExtensionFilter("Binary Files (*.bin)", "*.bin"),
+                new FileChooser.ExtensionFilter("JSON Files (*.json)", "*.json")
+        );
+
+        File file = fileChooser.showOpenDialog(tableView.getScene().getWindow());
+        if (file == null) return;
+
+        DataSerializer serializer = file.getName().endsWith(".json")
+                ? new JsonSerializer() : new BinarySerializer();
+
+        try {
+            Product[] loadedData = serializer.load(file);
+            store.clear();
+            for (Product p : loadedData) {
+                store.add(p.getId(), p);
+            }
+            updateTableFromStore();
+            showInfo("Успех", "Загружено элементов: " + loadedData.length);
+        } catch (FileNotFoundException e) {
+            showError("Файл не найден", "Указанный файл был удален или перемещен.");
+        } catch (InvalidClassException e) {
+            showError("Ошибка версии", "Версия файла не совместима с текущей версией программы.");
+        } catch (com.fasterxml.jackson.core.JsonParseException e) {
+            showError("Ошибка формата", "Файл содержит некорректный JSON и был поврежден.");
+        } catch (Exception e) {
+            showError("Ошибка загрузки", "Файл поврежден или имеет неверный формат.\n" + e.getMessage());
+        }
+    }
+
     private void setButtonsState(boolean disabled) {
         refreshButton.setDisable(disabled);
         saveButton.setDisable(disabled);
         addButton.setDisable(disabled);
+        importButton.setDisable(disabled);
+        exportButton.setDisable(disabled);
         generateButton.setDisable(disabled);
         rangeScanButton.setDisable(disabled);
         statsButton.setDisable(disabled);
@@ -361,6 +488,33 @@ public class MainController {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        var cssUrl = getClass().getResource("/org/example/styles.css");
+        if (cssUrl != null) {
+            alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+            alert.getDialogPane().getStyleClass().add("root");
+        }
+        alert.getDialogPane().setStyle("-fx-background-color: #0b0f19;");
+        Button okButton = (Button) alert.getDialogPane().lookupButton(ButtonType.OK);
+        if (okButton != null) {
+            okButton.setStyle("-fx-background-color: #ef4444; -fx-text-fill: white; -fx-font-weight: bold;");
+        }
+        alert.showAndWait();
+    }
+
+    private void showInfo(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        var cssUrl = getClass().getResource("/org/example/styles.css");
+        if (cssUrl != null) {
+            alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+            alert.getDialogPane().getStyleClass().add("root");
+        }
+        Button okButton = (Button) alert.getDialogPane().lookupButton(ButtonType.OK);
+        if (okButton != null) {
+            okButton.setStyle("-fx-background-color: #0e639c; -fx-text-fill: white; -fx-font-weight: bold;");
+        }
         alert.showAndWait();
     }
 }

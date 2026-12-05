@@ -13,12 +13,14 @@
             <Button fx:id="editButton" text="Редактировать" onAction="#handleEditRequested"/>
             <Button fx:id="refreshButton" text="Загрузить (CSV)" onAction="#asyncLoadData"/>
             <Button fx:id="saveButton" text="Сохранить (CSV)" onAction="#asyncSaveData"/>
-
+            <Button fx:id="exportButton" text="Экспорт" onAction="#handleExport"/>
+            <Button fx:id="importButton" text="Импорт" onAction="#handleImport"/>
             <Separator orientation="VERTICAL"/>
 
             <Button fx:id="generateButton" text="Генерация данных" onAction="#handleGenerateData"/>
             <Button fx:id="rangeScanButton" text="Диапазонный скан" onAction="#handleRangeScan"/>
             <Button fx:id="statsButton" text="Статистика" onAction="#handleStats"/>
+            <Button fx:id="comparisonButton" text="Сравнить форматы" onAction="#handleFormatComparison"/>
             <Button fx:id="benchmarkButton" text="Замеры времени" onAction="#handleBenchmark"/>
         </ToolBar>
     </top>
