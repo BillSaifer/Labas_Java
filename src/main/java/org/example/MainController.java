@@ -4,6 +4,7 @@ import org.example.serialization.*;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
@@ -19,8 +20,12 @@ import javafx.scene.layout.GridPane;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.example.api.ProductService;
+import org.example.api.StoreChangedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
 
-
+@Component
 public class MainController {
     private static final String CSV_PATH = "products.csv";
 
@@ -48,8 +53,14 @@ public class MainController {
     @FXML private Button cancelButton;
     private Task<Void> generationTask;
 
-    private BTreeStore store = new BTreeStore();
+    private final BTreeStore store;
+    private final ProductService productService;
     private final ObservableList<Product> masterList = FXCollections.observableArrayList();
+
+    public MainController(ProductService productService, BTreeStore store) {
+        this.productService = productService;
+        this.store = store;
+    }
 
     @FXML
     public void initialize() {
@@ -71,6 +82,26 @@ public class MainController {
 
         progressBar.setVisible(false);
         asyncLoadData();
+        refreshTable();
+    }
+
+    @EventListener
+    public void onStoreChanged(StoreChangedEvent event) {
+        System.out.println("!!! СОБЫТИЕ ПОЛУЧЕНО !!!");
+        Platform.runLater(() -> {
+            refreshTable();
+            tableView.refresh();
+        });
+    }
+
+    private void refreshTable() {
+        masterList.setAll(productService.findAll(null, null));
+        if (visualizer != null) {
+            visualizer.setTree(store);
+            visualizer.setWidth(visualizer.getTreeWidth());
+            visualizer.setHeight(visualizer.getTreeHeight());
+            visualizer.draw();
+        }
     }
 
     private void updateTableFromStore() {
@@ -103,8 +134,6 @@ public class MainController {
             VBox page = loader.load();
             Stage dialogStage = new Stage();
             dialogStage.initModality(Modality.WINDOW_MODAL);
-            dialogStage.initOwner(tableView.getScene().getWindow());
-
             dialogStage.initStyle(javafx.stage.StageStyle.TRANSPARENT);
 
             Scene scene = new Scene(page);
@@ -112,11 +141,9 @@ public class MainController {
             dialogStage.setScene(scene);
 
             EditDialogController controller = loader.getController();
-            controller.setContext(product, store);
-            tableView.refresh();
-
+            controller.setContext(product, productService);
             dialogStage.showAndWait();
-            updateTableFromStore();
+
         } catch (IOException e) {
             showError("System Error", "Failed to open layout: " + e.getMessage());
         }
@@ -250,12 +277,12 @@ public class MainController {
         endDialog.setHeaderText("Конечный артикул:");
         int end = Integer.parseInt(endDialog.showAndWait().orElse("999999"));
 
-        Product[] result = store.rangeScan(start, end);
-        StringBuilder sb = new StringBuilder("Найдено: " + result.length + " элементов\n");
-        for (int i = 0; i < Math.min(result.length, 10); i++) {
-            sb.append(result[i].getId()).append(": ").append(result[i].getName()).append("\n");
+        var result = productService.rangeScan(start, end);
+        StringBuilder sb = new StringBuilder("Найдено: " + result.size() + " элементов\n");
+        for (int i = 0; i < Math.min(result.size(), 10); i++) {
+            sb.append(result.get(i).getId()).append(": ").append(result.get(i).getName()).append("\n");
         }
-        if (result.length > 10) sb.append("...");
+        if (result.size() > 10) sb.append("...");
 
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Результат скана");
@@ -447,15 +474,10 @@ public class MainController {
         File file = fileChooser.showSaveDialog(tableView.getScene().getWindow());
         if (file == null) return;
 
-        DataSerializer serializer = file.getName().endsWith(".json")
-                ? new JsonSerializer() : new BinarySerializer();
-
         try {
-            Product[] data = store.getAllAsArray();
-            serializer.save(data, file, targetVersion);
-            showInfo("Успех", "Данные сохранены в формате версии " + targetVersion);
-        } catch (IOException e) {
-            showError("Ошибка доступа", "Не удалось записать файл. Проверьте права доступа.\n" + e.getMessage());
+            boolean isJson = file.getName().endsWith(".json");
+            productService.exportData(file, isJson);
+            showInfo("Успех", "Данные сохранены");
         } catch (Exception e) {
             showError("Ошибка сохранения", e.getMessage());
         }
@@ -464,45 +486,26 @@ public class MainController {
     @FXML
     private void handleImport() {
         FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Загрузить данные");
-        fileChooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("Все поддерживаемые", "*.bin", "*.json"),
-                new FileChooser.ExtensionFilter("Binary Files (*.bin)", "*.bin"),
-                new FileChooser.ExtensionFilter("JSON Files (*.json)", "*.json")
-        );
-
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Файлы данных", "*.bin", "*.json"));
         File file = fileChooser.showOpenDialog(tableView.getScene().getWindow());
         if (file == null) return;
 
-        DataSerializer serializer = file.getName().endsWith(".json")
-                ? new JsonSerializer() : new BinarySerializer();
-
         try {
+            boolean isJson = file.getName().endsWith(".json");
+            DataSerializer serializer = isJson ? new JsonSerializer() : new BinarySerializer();
+
             int fileVersion = serializer.getFileVersion(file);
             if (fileVersion < MigrationService.CURRENT_VERSION) {
                 Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-                alert.setTitle("Миграция данных");
                 alert.setHeaderText("Обнаружен файл версии " + fileVersion);
                 alert.setContentText("Выполнить миграцию до версии " + MigrationService.CURRENT_VERSION + "?");
-                var cssUrl = getClass().getResource("/org/example/styles.css");
-                if (cssUrl != null) alert.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
                 if (alert.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
             }
-            Product[] loadedData = serializer.load(file);
-            store.clear();
-            for (Product p : loadedData) {
-                store.add(p.getId(), p);
-            }
-            updateTableFromStore();
-            showInfo("Успех", "Загружено элементов: " + loadedData.length+ " (Версия файла: " + fileVersion + ")");
-        } catch (FileNotFoundException e) {
-            showError("Файл не найден", "Указанный файл был удален или перемещен.");
-        } catch (InvalidClassException e) {
-            showError("Ошибка версии", "Версия файла не совместима с текущей версией программы.");
-        } catch (com.fasterxml.jackson.core.JsonParseException e) {
-            showError("Ошибка формата", "Файл содержит некорректный JSON и был поврежден.");
+            productService.importData(file, isJson);
+            showInfo("Успех", "Загружено элементов: " + store.size());
+
         } catch (Exception e) {
-            showError("Ошибка загрузки", "Файл поврежден или имеет неверный формат.\n" + e.getMessage());
+            showError("Ошибка загрузки", e.getMessage());
         }
     }
 

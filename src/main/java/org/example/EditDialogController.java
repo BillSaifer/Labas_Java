@@ -3,6 +3,7 @@ package org.example;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
+import org.example.api.ProductService;
 
 public class EditDialogController {
 
@@ -17,7 +18,7 @@ public class EditDialogController {
     @FXML private TextField ratingField;
     @FXML private TextField noteField;
     private Product targetProduct;
-    private BTreeStore store;
+    private ProductService productService;
     private boolean isEditMode;
 
     private double xOffset = 0;
@@ -39,9 +40,9 @@ public class EditDialogController {
         });
     }
 
-    public void setContext(Product product, BTreeStore store) {
+    public void setContext(Product product, ProductService productService) {
         this.targetProduct = product;
-        this.store = store;
+        this.productService = productService;
         this.isEditMode = (product != null);
 
         if (isEditMode) {
@@ -54,6 +55,8 @@ public class EditDialogController {
             priceField.setText(String.valueOf(targetProduct.getPrice()));
             stockField.setText(String.valueOf(targetProduct.getStock()));
 
+            ratingField.setText(targetProduct.getRating() != null ? String.valueOf(targetProduct.getRating()) : "");
+            noteField.setText(targetProduct.getNote() != null ? targetProduct.getNote() : "");
             if (targetProduct instanceof WarrantyProduct) {
                 typeComboBox.setValue("Warranty Product");
                 warrantyField.setText(String.valueOf(((WarrantyProduct) targetProduct).getWarrantyPeriod()));
@@ -61,8 +64,6 @@ public class EditDialogController {
                 warrantyField.setText("N/A");
             }
         }
-        ratingField.setText(targetProduct.getRating() != null ? String.valueOf(targetProduct.getRating()) : "");
-        noteField.setText(targetProduct.getNote() != null ? targetProduct.getNote() : "");
         //Логика перемещения окна
         idField.getScene().getRoot().setOnMousePressed(event -> {
             xOffset = event.getSceneX();
@@ -98,8 +99,7 @@ public class EditDialogController {
 
                 String errors = targetProduct.validate();
                 if (errors.isEmpty()) {
-                    store.removeByKey(targetProduct.getId());
-                    store.add(targetProduct.getId(), targetProduct);
+                    productService.update(targetProduct.getId(), targetProduct);
                     closeWindow();
                 } else {
                     errorLabel.setText(errors.split("\n")[0]);
@@ -107,21 +107,14 @@ public class EditDialogController {
 
             } else {
                 int id = Integer.parseInt(idField.getText());
-                if (store.findByKey(id) != null) {
-                    errorLabel.setText("ID must be unique!");
-                    return;
-                }
-
                 Product newP = "Warranty Product".equals(typeComboBox.getValue())
                         ? new WarrantyProduct(id, name, cat, price, stock, Integer.parseInt(warrantyField.getText()))
                         : new Product(id, name, cat, price, stock);
-                String ratingText = ratingField.getText().trim();
-                String noteText = noteField.getText().trim();
-                newP.setRating(ratingText.isEmpty() ? null : Integer.parseInt(ratingText));
-                newP.setNote(noteText.isEmpty() ? null : noteText);
+                newP.setRating(rating);
+                newP.setNote(note);
                 String errors = newP.validate();
                 if (errors.isEmpty()) {
-                    store.add(id, newP);
+                    productService.add(newP);
                     closeWindow();
                 } else {
                     errorLabel.setText(errors.split("\n")[0]);
@@ -129,6 +122,8 @@ public class EditDialogController {
             }
         } catch (NumberFormatException ex) {
             errorLabel.setText("Check numeric fields format!");
+        } catch (Exception ex) {
+            errorLabel.setText(ex.getMessage());
         }
     }
 

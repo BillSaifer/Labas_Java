@@ -1,5 +1,7 @@
 package org.example;
+import org.springframework.stereotype.Component;
 
+@Component
 public class BTreeStore implements EntityStore<Integer, Product> {
     private static final int T = 2;                 //Минимальная степень (порядок 4)
     private static final int MAX_KEYS = 2 * T - 1;  //3 ключа
