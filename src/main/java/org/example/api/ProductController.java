@@ -1,19 +1,18 @@
 package org.example.api;
 
-import org.example.Category;
 import org.example.Product;
+import org.example.serialization.ProductDTO;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import org.example.serialization.*;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-
+import org.springframework.http.ResponseEntity;
 import java.io.File;
-import java.net.URI;
 import java.nio.file.Files;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/products")
@@ -24,68 +23,69 @@ public class ProductController {
         this.service = service;
     }
 
-    //GET с фильтрами
     @GetMapping
-    public List<Product> getAll(@RequestParam(required = false) String name, @RequestParam(required = false) Category category) {
-        return service.findAll(name, category);
+    public List<ProductDTO> getAll(@RequestParam(required = false) String name,
+                                   @RequestParam(required = false) org.example.Category category) {
+        List<Product> products = service.findAll(name, category);
+        List<ProductDTO> dtos = new ArrayList<>();
+        for (Product p : products) {
+            dtos.add(ProductDTO.fromProduct(p));
+        }
+        return dtos;
     }
 
-    //GET по ID
     @GetMapping("/{id}")
-    public Product getById(@PathVariable int id) {
-        return service.findById(id);
+    public ProductDTO getById(@PathVariable int id) {
+        Product p = service.findById(id);
+        return ProductDTO.fromProduct(p);
     }
 
-    //POST
     @PostMapping
-    public ResponseEntity<Product> create(@RequestBody Product product) {
+    public ResponseEntity<ProductDTO> create(@RequestBody ProductDTO dto) {
+        Product product = dto.toProduct();
         Product created = service.add(product);
-        return ResponseEntity.created(URI.create("/api/products/" + created.getId())).body(created);
+        return ResponseEntity.created(URI.create("/api/products/" + created.getId()))
+                .body(ProductDTO.fromProduct(created));
     }
 
-    //PUT (422 если не Editable)
     @PutMapping("/{id}")
-    public Product update(@PathVariable int id, @RequestBody Product product) {
-        return service.update(id, product);
+    public ProductDTO update(@PathVariable int id, @RequestBody ProductDTO dto) {
+        Product product = dto.toProduct();
+        Product updated = service.update(id, product);
+        return ProductDTO.fromProduct(updated);
     }
 
-    //DELETE
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable int id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/search")
-    public List<Product> searchPrefix(@RequestParam String prefix) {
-        return service.findAll(prefix, null);
-    }
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportData(@RequestParam String format) throws Exception {
+        File tempFile = File.createTempFile("export", format.equals("json") ? ".json" : ".bin");
+        DataSerializer serializer = format.equals("json") ? new JsonSerializer() : new BinarySerializer();
 
-    @GetMapping("/range")
-    public List<Product> getRange(@RequestParam int from, @RequestParam int to) {
-        return service.rangeScan(from, to);
-    }
+        Product[] products = service.findAll(null, null).toArray(new Product[0]);
+        serializer.save(products, tempFile, MigrationService.CURRENT_VERSION);
+        byte[] fileBytes = Files.readAllBytes(tempFile.toPath());
+        tempFile.delete();
 
-    //Экспорт
-    @PostMapping("/export")
-    public ResponseEntity<Resource> export(@RequestParam String format) throws Exception {
-        File temp = File.createTempFile("export", format.equals("json") ? ".json" : ".bin");
-        service.exportData(temp, format.equals("json"));
-
-        ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(temp.toPath()));
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"data." + format + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"products." + format + "\"")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(resource);
+                .body(fileBytes);
     }
 
-    //Импорт
     @PostMapping("/import")
-    public ResponseEntity<Void> importData(@RequestParam("file") MultipartFile file,
-                                           @RequestParam String format) throws Exception {
-        File temp = File.createTempFile("import", format.equals("json") ? ".json" : ".bin");
-        file.transferTo(temp);
-        service.importData(temp, format.equals("json"));
+    public ResponseEntity<Void> importData(@RequestBody byte[] data, @RequestParam String format) throws Exception {
+        File tempFile = File.createTempFile("import", format.equals("json") ? ".json" : ".bin");
+        Files.write(tempFile.toPath(), data);
+
+        DataSerializer serializer = format.equals("json") ? new JsonSerializer() : new BinarySerializer();
+        Product[] loadedProducts = serializer.load(tempFile);
+        tempFile.delete();
+        service.clearAndAddAll(loadedProducts);
         return ResponseEntity.ok().build();
     }
 }

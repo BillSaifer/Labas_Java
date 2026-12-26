@@ -1,18 +1,21 @@
 package org.example.api;
 
+import jakarta.annotation.PostConstruct;
 import org.example.BTreeStore;
 import org.example.Category;
+import org.example.CsvLoader;
+import org.example.DiscontinuedProduct;
+import org.example.NodeFillStats;
 import org.example.Product;
 import org.example.WarrantyProduct;
-import org.example.serialization.*;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 @Service
 public class ProductService {
@@ -24,28 +27,46 @@ public class ProductService {
         this.eventPublisher = eventPublisher;
     }
 
+    @PostConstruct
+    public void init() {
+        try {
+            File csvFile = new File("products.csv");
+            if (csvFile.exists()) {
+                CsvLoader loader = new CsvLoader();
+                loader.load(Paths.get("products.csv"), store);
+                System.out.println("Сервер: Данные из CSV успешно загружены. Элементов: " + store.size());
+            } else {
+                System.out.println("Сервер: Файл products.csv не найден. Стартуем с пустой базой.");
+            }
+        } catch (Exception e) {
+            System.err.println("Сервер: Не удалось загрузить CSV: " + e.getMessage());
+        }
+    }
+
     public List<Product> findAll(String searchName, Category category) {
         List<Product> result = new ArrayList<>();
-        for (Product p : store.getAllAsArray()) {
-            boolean matchesName = (searchName == null || p.getName().toLowerCase().contains(searchName.toLowerCase()));
-            boolean matchesCat = (category == null || p.getCategory() == category);
-            if (matchesName && matchesCat) result.add(p);
+        for (Product obj : store.getAllAsArray()) {
+            boolean matchesName = (searchName == null || obj.getName().toLowerCase().contains(searchName.toLowerCase()));
+            boolean matchesCat = (category == null || obj.getCategory() == category);
+            if (matchesName && matchesCat) {
+                result.add(obj);
+            }
         }
         return result;
     }
 
     public Product findById(int id) {
         Product p = store.findByKey(id);
-        if (p == null)
-            throw new IllegalArgumentException("Not Found");
+        if (p == null) {
+            throw new IllegalArgumentException("Not Found"); // Вызовет 404
+        }
         return p;
     }
 
     public Product add(Product p) {
-        if (store.findByKey(p.getId()) != null)
+        if (store.findByKey(p.getId()) != null) {
             throw new IllegalStateException("Conflict: ID already exists");
-        if (!Objects.equals(p.validate(), ""))
-            throw new IllegalArgumentException(p.validate());
+        }
         store.add(p.getId(), p);
         eventPublisher.publishEvent(new StoreChangedEvent(this));
         return p;
@@ -53,10 +74,13 @@ public class ProductService {
 
     public Product update(int id, Product updated) {
         Product existing = store.findByKey(id);
-        if (existing == null)
-            throw new IllegalArgumentException("Not Found");
-        if (existing instanceof org.example.DiscontinuedProduct)
-            throw new UnsupportedOperationException("Not Editable");
+        if (existing == null) {
+            throw new IllegalArgumentException("404 Not Found");
+        }
+
+        if (existing instanceof DiscontinuedProduct) {
+            throw new UnsupportedOperationException("422 Not Editable");
+        }
 
         existing.setName(updated.getName());
         existing.setPrice(updated.getPrice());
@@ -64,33 +88,41 @@ public class ProductService {
         existing.setCategory(updated.getCategory());
         existing.setRating(updated.getRating());
         existing.setNote(updated.getNote());
-        if (existing instanceof WarrantyProduct && updated instanceof WarrantyProduct)
+
+        if (existing instanceof WarrantyProduct && updated instanceof WarrantyProduct) {
             ((WarrantyProduct) existing).setWarrantyPeriod(((WarrantyProduct) updated).getWarrantyPeriod());
+        }
 
         eventPublisher.publishEvent(new StoreChangedEvent(this));
         return existing;
     }
 
     public void delete(int id) {
-        if (!store.removeByKey(id))
-            throw new IllegalArgumentException("Not Found");
+        if (!store.removeByKey(id)) {
+            throw new IllegalArgumentException("404 Not Found");
+        }
         eventPublisher.publishEvent(new StoreChangedEvent(this));
     }
 
     public List<Product> rangeScan(int from, int to) {
-        return new ArrayList<>(Arrays.asList(store.rangeScan(from, to)));
+        List<Product> res = new ArrayList<>();
+        Collections.addAll(res, store.rangeScan(from, to));
+        return res;
     }
 
-    public void exportData(File file, boolean isJson) throws Exception {
-        DataSerializer serializer = isJson ? new JsonSerializer() : new BinarySerializer();
-        serializer.save(store.getAllAsArray(), file, MigrationService.CURRENT_VERSION);
-    }
-
-    public void importData(File file, boolean isJson) throws Exception {
-        DataSerializer serializer = isJson ? new JsonSerializer() : new BinarySerializer();
-        Product[] products = serializer.load(file);
+    public void clearAndAddAll(Product[] products) {
         store.clear();
-        for (Product p : products) store.add(p.getId(), p);
+        for (Product p : products) {
+            store.add(p.getId(), p);
+        }
         eventPublisher.publishEvent(new StoreChangedEvent(this));
+    }
+
+    public NodeFillStats getFillStats() {
+        return store.getFillStats();
+    }
+
+    public BTreeStore getStore() {
+        return store;
     }
 }

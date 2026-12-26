@@ -43,6 +43,10 @@ public class ProductDTO implements Serializable {
     }
     //Конвертация из DTO в Product
     public Product toProduct() {
+        if (type == null) {
+            if (warrantyPeriod != null) return new WarrantyProduct(id, name, category, price, stock, warrantyPeriod);
+            return new Product(id, name, category, price, stock);
+        }
         return switch (type) {
             case "warranty" -> new WarrantyProduct(
                     id, name, category, price, stock,

@@ -1,9 +1,11 @@
 package org.example;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 import org.example.api.ProductService;
+import org.example.client.ProductClient;
 
 public class EditDialogController {
 
@@ -18,7 +20,7 @@ public class EditDialogController {
     @FXML private TextField ratingField;
     @FXML private TextField noteField;
     private Product targetProduct;
-    private ProductService productService;
+    private ProductClient apiClient;
     private boolean isEditMode;
 
     private double xOffset = 0;
@@ -40,9 +42,9 @@ public class EditDialogController {
         });
     }
 
-    public void setContext(Product product, ProductService productService) {
+    public void setContext(Product product, ProductClient apiClient) {
         this.targetProduct = product;
-        this.productService = productService;
+        this.apiClient = apiClient;
         this.isEditMode = (product != null);
 
         if (isEditMode) {
@@ -79,47 +81,28 @@ public class EditDialogController {
     @FXML
     private void handleSave() {
         try {
+            int id = Integer.parseInt(idField.getText());
             String name = nameField.getText();
             Category cat = categoryComboBox.getValue();
             double price = Double.parseDouble(priceField.getText());
             int stock = Integer.parseInt(stockField.getText());
             Integer rating = ratingField.getText().trim().isEmpty() ? null : Integer.parseInt(ratingField.getText());
             String note = noteField.getText().trim().isEmpty() ? null : noteField.getText();
-
-            if (isEditMode) {
-                targetProduct.setName(name);
-                targetProduct.setCategory(cat);
-                targetProduct.setPrice(price);
-                targetProduct.setStock(stock);
-                targetProduct.setRating(rating);
-                targetProduct.setNote(note);
-                if (targetProduct instanceof WarrantyProduct) {
-                    ((WarrantyProduct) targetProduct).setWarrantyPeriod(Integer.parseInt(warrantyField.getText()));
+            Product newP = isEditMode ? targetProduct : new Product(id, name, cat, price, stock);
+            newP.setRating(rating);
+            newP.setNote(note);
+            new Thread(() -> {
+                try {
+                    if (isEditMode)
+                        apiClient.update(newP.getId(), newP);
+                    else
+                        apiClient.create(newP);
+                    Platform.runLater(this::closeWindow);
+                } catch (Exception ex) {
+                    Platform.runLater(() -> errorLabel.setText(ex.getMessage()));
                 }
+            }).start();
 
-                String errors = targetProduct.validate();
-                if (errors.isEmpty()) {
-                    productService.update(targetProduct.getId(), targetProduct);
-                    closeWindow();
-                } else {
-                    errorLabel.setText(errors.split("\n")[0]);
-                }
-
-            } else {
-                int id = Integer.parseInt(idField.getText());
-                Product newP = "Warranty Product".equals(typeComboBox.getValue())
-                        ? new WarrantyProduct(id, name, cat, price, stock, Integer.parseInt(warrantyField.getText()))
-                        : new Product(id, name, cat, price, stock);
-                newP.setRating(rating);
-                newP.setNote(note);
-                String errors = newP.validate();
-                if (errors.isEmpty()) {
-                    productService.add(newP);
-                    closeWindow();
-                } else {
-                    errorLabel.setText(errors.split("\n")[0]);
-                }
-            }
         } catch (NumberFormatException ex) {
             errorLabel.setText("Check numeric fields format!");
         } catch (Exception ex) {

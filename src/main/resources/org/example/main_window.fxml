@@ -11,17 +11,18 @@
         <ToolBar>
             <Button fx:id="addButton" text="Добавить" onAction="#handleClearAndAdd"/>
             <Button fx:id="editButton" text="Редактировать" onAction="#handleEditRequested"/>
-            <Button fx:id="refreshButton" text="Загрузить (CSV)" onAction="#asyncLoadData"/>
-            <Button fx:id="saveButton" text="Сохранить (CSV)" onAction="#asyncSaveData"/>
+            <Button fx:id="refreshButton" text="Обновить (REST)" onAction="#refreshTable"/>
+            <Button fx:id="deleteButton" text="Удалить" onAction="#handleDelete"/>
+<!--            <Button fx:id="saveButton" text="Сохранить (CSV)" onAction="#asyncSaveData"/>-->
             <Button fx:id="exportButton" text="Экспорт" onAction="#handleExport"/>
             <Button fx:id="importButton" text="Импорт" onAction="#handleImport"/>
             <Separator orientation="VERTICAL"/>
 
-            <Button fx:id="generateButton" text="Генерация данных" onAction="#handleGenerateData"/>
-            <Button fx:id="rangeScanButton" text="Диапазонный скан" onAction="#handleRangeScan"/>
-            <Button fx:id="statsButton" text="Статистика" onAction="#handleStats"/>
-            <Button fx:id="comparisonButton" text="Сравнить форматы" onAction="#handleFormatComparison"/>
-            <Button fx:id="benchmarkButton" text="Замеры времени" onAction="#handleBenchmark"/>
+<!--            <Button fx:id="generateButton" text="Генерация данных" onAction="#handleGenerateData"/>-->
+<!--            <Button fx:id="rangeScanButton" text="Диапазонный скан" onAction="#handleRangeScan"/>-->
+<!--            <Button fx:id="statsButton" text="Статистика" onAction="#handleStats"/>-->
+<!--            <Button fx:id="comparisonButton" text="Сравнить форматы" onAction="#handleFormatComparison"/>-->
+<!--            <Button fx:id="benchmarkButton" text="Замеры времени" onAction="#handleBenchmark"/>-->
         </ToolBar>
     </top>
 
@@ -60,8 +61,8 @@
     <!-- НИЗ: Прогресс-бар и статус -->
     <bottom>
         <HBox alignment="CENTER_RIGHT" spacing="15" style="-fx-padding: 10 20 15 20;">
-            <Button fx:id="cancelButton" text="❌ Отмена" onAction="#handleCancelGeneration"
-                    visible="false" styleClass="button-danger"/>
+<!--            <Button fx:id="cancelButton" text="❌ Отмена" onAction="#handleCancelGeneration"-->
+<!--                    visible="false" styleClass="button-danger"/>-->
             <ProgressBar fx:id="progressBar" prefWidth="300" visible="false"/>
         </HBox>
     </bottom>
